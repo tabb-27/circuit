@@ -8,8 +8,6 @@ public class Capacitor extends Component {
         this.capacitance = capacitance;
     }
 
-    public double getCapacitance() {
-        return capacitance;
-    }
-    
+    public double getCapacitance() { return capacitance; }
+    public void setCapacitance(double c) { this.capacitance = c; }
 }

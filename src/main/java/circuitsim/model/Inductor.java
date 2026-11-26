@@ -12,8 +12,7 @@ public class Inductor extends Component {
         this.inductance = inductance;
     }
 
-    public double getInductance() {
-        return inductance;
-    }
+    public double getInductance() { return inductance; }
+    public void setInductance(double l) { this.inductance = l; }
      
 }
