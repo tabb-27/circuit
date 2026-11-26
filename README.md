@@ -20,6 +20,44 @@ Xây dựng ứng dụng mô phỏng và phân tích mạch điện RLC đơn gi
 
 > **Phạm vi:** Cấu trúc Graph là định hướng để hỗ trợ kết nối tùy ý. Nhóm sẽ ưu tiên các mạch RLC tuyến tính với một nguồn áp, ở chế độ DC xác lập hoặc AC xác lập hình sin. Các chức năng mở rộng (nhiều nguồn, phân tích quá độ, tự động vẽ mạch tương đương) chỉ triển khai nếu có thời gian và được nhóm thống nhất.
 
+## Hướng dẫn chạy chương trình
+
+### Yêu cầu môi trường
+- **Java JDK 21** trở lên
+- **Maven** (hoặc sử dụng Maven tích hợp sẵn trong IntelliJ IDEA / `.m2\wrapper`)
+
+### Cách 1: Chạy bằng Terminal
+
+1. Mở terminal và di chuyển vào thư mục dự án:
+   ```bash
+   cd d:\Circuit-simulator
+   ```
+
+2. Chạy ứng dụng JavaFX:
+   ```bash
+   mvn javafx:run
+   ```
+
+   > **Nếu máy chưa thêm `mvn` vào biến môi trường `PATH`**, có thể gọi trực tiếp file `mvn.cmd` (ví dụ trong thư mục `.m2\wrapper`):
+   > - **Command Prompt (cmd):**
+   >   ```cmd
+   >   "C:\Users\<TenUser>\.m2\wrapper\dists\apache-maven-3.8.5-bin\...\apache-maven-3.8.5\bin\mvn.cmd" javafx:run
+   >   ```
+   > - **PowerShell:**
+   >   ```powershell
+   >   & "C:\Users\<TenUser>\.m2\wrapper\dists\apache-maven-3.8.5-bin\...\apache-maven-3.8.5\bin\mvn.cmd" javafx:run
+   >   ```
+
+3. Chạy unit test (tùy chọn):
+   ```bash
+   mvn test
+   ```
+
+### Cách 2: Chạy bằng IntelliJ IDEA
+1. Mở thư mục `Circuit-simulator` dưới dạng **Maven Project**.
+2. Chờ IntelliJ tải các thư viện từ `pom.xml`.
+3. Mở file `src/main/java/circuitsim/Main.java` và nhấn **Run** (`Main.main()`), hoặc mở tab **Maven** bên phải → **Plugins** → **javafx** → **javafx:run**.
+
 ## 2. Cấu trúc thư mục
 
 ```text
