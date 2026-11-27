@@ -1,10 +1,10 @@
 package circuitsim.view;
 
 import circuitsim.controller.CircuitController;
+import circuitsim.controller.CircuitController.AnalysisSummary;
 import circuitsim.controller.CircuitController.CircuitType;
-import circuitsim.logic.CircuitAnalyzer.AnalysisResult;
-import circuitsim.logic.CircuitAnalyzer.ElementResult;
-import circuitsim.model.*;
+import circuitsim.controller.CircuitController.ElementInfo;
+import circuitsim.controller.CircuitController.ElementResultInfo;
 import javafx.application.Application;
 import javafx.geometry.Insets;
 import javafx.geometry.Orientation;
@@ -18,7 +18,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Simple JavaFX UI using basic layouts (VBox, HBox, GridPane, Buttons).
+ * Pure JavaFX View: communicates only with CircuitController and has
+ * no direct dependency on model or logic classes.
  */
 public class CircuitView extends Application {
 
@@ -36,7 +37,7 @@ public class CircuitView extends Application {
     private Label inspectLabel;
     private GridPane resultGrid;
     private Label reqLabel;
-    private AnalysisResult lastResult;
+    private AnalysisSummary lastSummary;
 
     @Override
     public void start(Stage stage) {
@@ -124,23 +125,17 @@ public class CircuitView extends Application {
 
     private void addRow(String type, String defaultVal) {
         if (!ctrl.canAddElement()) return;
-        double val = parseDouble(defaultVal, 100);
-        Component c = switch (type) {
-            case "Resistor"  -> ctrl.addResistor(val);
-            case "Capacitor" -> ctrl.addCapacitor(val);
-            case "Inductor"  -> ctrl.addInductor(val);
-            default -> throw new IllegalArgumentException();
-        };
+        ElementInfo info = ctrl.addElement(type, parseDouble(defaultVal, 100));
 
         TextField tf = new TextField(defaultVal);
         tf.setPrefWidth(80);
         Button del = new Button("✕");
-        HBox row = new HBox(8, new Label(c.getId() + " (" + type + "):"), tf, new Label(unitOf(c)), del);
+        HBox row = new HBox(8, new Label(info.id() + " (" + info.type() + "):"), tf, new Label(info.unit()), del);
         row.setAlignment(Pos.CENTER_LEFT);
 
-        InputRow ir = new InputRow(c, tf, row);
+        InputRow ir = new InputRow(info.id(), tf);
         del.setOnAction(e -> {
-            ctrl.removeElement(c);
+            ctrl.removeElement(info.id());
             inputRows.remove(ir);
             rowsBox.getChildren().remove(row);
             updateButtons();
@@ -169,84 +164,75 @@ public class CircuitView extends Application {
 
             for (InputRow ir : inputRows) {
                 double val = Double.parseDouble(ir.field().getText().trim());
-                if (ir.comp() instanceof Resistor r) r.setResistance(val);
-                else if (ir.comp() instanceof Capacitor cap) cap.setCapacitance(val);
-                else if (ir.comp() instanceof Inductor ind) ind.setInductance(val);
+                ctrl.updateElementValue(ir.id(), val);
             }
         } catch (NumberFormatException ex) {
             showAlert("Invalid Input", "Please enter valid numbers in all fields.");
             return;
         }
 
-        AnalysisResult res = ctrl.analyze();
-        if (!res.isOk()) {
+        AnalysisSummary summary = ctrl.analyze();
+        if (!summary.ok()) {
             clearOutput();
             drawDiagram();
-            showAlert(res.isShortCircuit() ? "Short Circuit Detected" : "Error", res.getError());
+            showAlert(summary.shortCircuit() ? "Short Circuit Detected" : "Error", summary.error());
             return;
         }
 
-        lastResult = res;
+        lastSummary = summary;
         drawDiagram();
-        fillResultGrid(res);
-        reqLabel.setText("Equivalent Resistance (Req): "
-            + (res.isOpenEquivalent() ? "∞ Ω (Open circuit)" : fmt(res.getEquivalentResistance()) + " Ω"));
+        fillResultGrid(summary);
+        reqLabel.setText("Equivalent Resistance (Req): " + summary.reqText());
     }
 
     private void drawDiagram() {
         diagramBox.getChildren().clear();
-        VoltageSource vs = ctrl.getSource();
-        String srcText = vs.isDC()
-            ? String.format("DC %.4g V", vs.getVoltage())
-            : String.format("AC %.4g V, %.4g Hz", vs.getVoltage(), vs.getFrequency());
-        Label srcLbl = new Label("[" + srcText + "]");
+        Label srcLbl = new Label("[" + ctrl.getSourceLabel() + "]");
         srcLbl.setStyle("-fx-border-color: crimson; -fx-padding: 6 10;");
 
+        List<ElementInfo> infos = ctrl.getElementInfos();
         if (ctrl.getCircuitType() == CircuitType.SERIAL) {
-            // Top branch: elements in a row; Bottom branch: source
             HBox topBranch = new HBox(6);
             topBranch.setAlignment(Pos.CENTER);
-            for (Component c : ctrl.getElements()) {
-                topBranch.getChildren().addAll(new Label("──"), elementButton(c));
+            for (ElementInfo info : infos) {
+                topBranch.getChildren().addAll(new Label("──"), elementButton(info));
             }
-            if (!ctrl.getElements().isEmpty()) topBranch.getChildren().add(new Label("──"));
+            if (!infos.isEmpty()) topBranch.getChildren().add(new Label("──"));
 
             VBox serialLayout = new VBox(10, topBranch, new Separator(), srcLbl);
             serialLayout.setAlignment(Pos.CENTER);
             diagramBox.getChildren().add(serialLayout);
         } else {
-            // Left: source; Right: one vertical branch per element
             diagramBox.getChildren().add(srcLbl);
-            for (Component c : ctrl.getElements()) {
-                VBox branch = new VBox(4, new Separator(Orientation.VERTICAL), elementButton(c), new Separator(Orientation.VERTICAL));
+            for (ElementInfo info : infos) {
+                VBox branch = new VBox(4, new Separator(Orientation.VERTICAL), elementButton(info), new Separator(Orientation.VERTICAL));
                 branch.setAlignment(Pos.CENTER);
                 diagramBox.getChildren().add(branch);
             }
         }
     }
 
-    private Button elementButton(Component c) {
-        Button btn = new Button(c.getId() + "\n" + valueText(c));
+    private Button elementButton(ElementInfo info) {
+        Button btn = new Button(info.id() + "\n" + info.valueText());
         btn.setOnAction(e -> {
-            if (lastResult == null || !lastResult.isOk()) {
-                inspectLabel.setText(c.getId() + " (" + valueText(c) + ") — press Submit first.");
+            if (lastSummary == null || !lastSummary.ok()) {
+                inspectLabel.setText(info.id() + " (" + info.valueText() + ") — press Submit first.");
                 return;
             }
-            lastResult.getElementResults().stream()
-                .filter(er -> er.element() == c)
+            lastSummary.results().stream()
+                .filter(er -> er.id().equals(info.id()))
                 .findFirst()
                 .ifPresent(er -> inspectLabel.setText(String.format(
                     "%s:  U = %s V  |  I = %s A  |  R = %s Ω",
-                    c.getId(), fmt(er.voltage()), fmt(er.current()),
-                    er.openCircuit() ? "∞" : fmt(er.impedance())
+                    er.id(), er.voltage(), er.current(), er.resistance()
                 )));
         });
         return btn;
     }
 
-    private void fillResultGrid(AnalysisResult res) {
+    private void fillResultGrid(AnalysisSummary summary) {
         resultGrid.getChildren().clear();
-        List<ElementResult> list = res.getElementResults();
+        List<ElementResultInfo> list = summary.results();
 
         resultGrid.add(new Label(""), 0, 0);
         resultGrid.add(new Label("U (Voltage)"), 0, 1);
@@ -254,11 +240,11 @@ public class CircuitView extends Application {
         resultGrid.add(new Label("R (Resistance)"), 0, 3);
 
         for (int i = 0; i < list.size(); i++) {
-            ElementResult er = list.get(i);
-            resultGrid.add(new Label(er.element().getId()), i + 1, 0);
-            resultGrid.add(new Label(fmt(er.voltage())), i + 1, 1);
-            resultGrid.add(new Label(fmt(er.current())), i + 1, 2);
-            resultGrid.add(new Label(er.openCircuit() ? "∞" : fmt(er.impedance())), i + 1, 3);
+            ElementResultInfo er = list.get(i);
+            resultGrid.add(new Label(er.id()), i + 1, 0);
+            resultGrid.add(new Label(er.voltage()), i + 1, 1);
+            resultGrid.add(new Label(er.current()), i + 1, 2);
+            resultGrid.add(new Label(er.resistance()), i + 1, 3);
         }
 
         int uCol = list.size() + 1;
@@ -269,32 +255,10 @@ public class CircuitView extends Application {
     }
 
     private void clearOutput() {
-        lastResult = null;
+        lastSummary = null;
         resultGrid.getChildren().clear();
         reqLabel.setText("Equivalent Resistance (Req): —");
         inspectLabel.setText("Press Submit, then click an element in the diagram to see U and I.");
-    }
-
-    private static String unitOf(Component c) {
-        if (c instanceof Resistor) return "Ω";
-        if (c instanceof Capacitor) return "F";
-        return "H";
-    }
-
-    private static String valueText(Component c) {
-        if (c instanceof Resistor r) return String.format("%.4g Ω", r.getResistance());
-        if (c instanceof Capacitor cap) return String.format("%.4g F", cap.getCapacitance());
-        if (c instanceof Inductor ind) return String.format("%.4g H", ind.getInductance());
-        return "";
-    }
-
-    private static String fmt(Complex c) {
-        if (c == null) return "—";
-        double re = Math.abs(c.real()) < 1e-12 ? 0.0 : c.real();
-        double im = Math.abs(c.imag()) < 1e-12 ? 0.0 : c.imag();
-        if (im == 0.0) return String.format("%.4g", re);
-        if (re == 0.0) return String.format("%.4gi", im);
-        return String.format("%.4g %s %.4gi", re, im < 0 ? "-" : "+", Math.abs(im));
     }
 
     private static double parseDouble(String s, double def) {
@@ -308,5 +272,5 @@ public class CircuitView extends Application {
         alert.showAndWait();
     }
 
-    private record InputRow(Component comp, TextField field, HBox box) {}
+    private record InputRow(String id, TextField field) {}
 }
