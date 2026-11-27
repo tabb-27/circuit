@@ -1,9 +1,9 @@
 package circuitsim.view;
 
 import circuitsim.controller.CircuitController;
-import circuitsim.controller.CircuitController.AnalysisResult;
 import circuitsim.controller.CircuitController.CircuitType;
-import circuitsim.controller.CircuitController.ElementResult;
+import circuitsim.logic.CircuitAnalyzer.AnalysisResult;
+import circuitsim.logic.CircuitAnalyzer.ElementResult;
 import circuitsim.model.*;
 import javafx.application.Application;
 import javafx.beans.property.SimpleStringProperty;
